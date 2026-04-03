@@ -11,9 +11,24 @@ U.S. users cannot trade, but reading data is unrestricted.
 import httpx
 import logging
 from decimal import Decimal
+from datetime import datetime
 from typing import Optional
 from app.core.config import settings
 from app.models.market import MarketCategory
+
+
+def _parse_dt(val: Optional[str]) -> Optional[datetime]:
+    """Parse ISO date or datetime string to datetime object."""
+    if not val:
+        return None
+    try:
+        # Handle both "2026-04-03" and "2026-04-03T12:00:00Z" formats
+        val = val.rstrip("Z").replace("T", " ")
+        if len(val) == 10:  # date only
+            return datetime.strptime(val, "%Y-%m-%d")
+        return datetime.fromisoformat(val)
+    except (ValueError, AttributeError):
+        return None
 
 logger = logging.getLogger(__name__)
 
@@ -139,13 +154,22 @@ class PolymarketClient:
     def normalize(self, raw: dict) -> dict:
         """Normalize Gamma API market to our internal schema."""
         category = self.infer_category(raw)
-        condition_id = raw.get("conditionId") or raw.get("id", "")
-        tokens = raw.get("tokens", [])
-        yes_token = next((t for t in tokens if t.get("outcome") == "Yes"), None)
+        condition_id = raw.get("conditionId") or str(raw.get("id", ""))
 
+        # Price: try tokens first (binary markets), then fall back to bestBid/Ask or lastTradePrice
         yes_price = None
-        if yes_token:
-            yes_price = Decimal(str(yes_token.get("price") or 0))
+        tokens = raw.get("tokens") or []
+        yes_token = next((t for t in tokens if t.get("outcome") == "Yes"), None)
+        if yes_token and yes_token.get("price") is not None:
+            yes_price = Decimal(str(yes_token["price"]))
+        elif raw.get("lastTradePrice") is not None:
+            yes_price = Decimal(str(raw["lastTradePrice"]))
+        elif raw.get("bestBid") is not None and raw.get("bestAsk") is not None:
+            yes_price = Decimal(str((raw["bestBid"] + raw["bestAsk"]) / 2))
+
+        # Volume: prefer CLOB volume if available
+        volume_24h = float(raw.get("volume24hrClob") or raw.get("volume24hr") or 0)
+        liquidity_val = float(raw.get("liquidityClob") or raw.get("liquidity") or 0)
 
         return {
             "platform": "polymarket",
@@ -156,11 +180,11 @@ class PolymarketClient:
             "category": category,
             "yes_price": yes_price,
             "no_price": (1 - yes_price) if yes_price is not None else None,
-            "volume_24h": Decimal(str(raw.get("volume24hr") or 0)),
-            "volume_total": Decimal(str(raw.get("volume") or 0)),
-            "liquidity": Decimal(str(raw.get("liquidity") or 0)),
+            "volume_24h": Decimal(str(volume_24h)),
+            "volume_total": Decimal(str(raw.get("volumeClob") or raw.get("volume") or 0)),
+            "liquidity": Decimal(str(liquidity_val)),
             "trader_count": int(raw.get("uniqueTraders24hr") or 0),
-            "closes_at": raw.get("endDateIso"),
+            "closes_at": _parse_dt(raw.get("endDateIso")),
             "linked_tickers": CATEGORY_TO_TICKERS.get(category, []),
             "raw_data": raw,
         }

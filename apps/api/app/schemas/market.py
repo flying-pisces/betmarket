@@ -1,11 +1,12 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 from decimal import Decimal
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
+import uuid
 
 
 class MarketResponse(BaseModel):
-    id: str
+    id: uuid.UUID
     platform: str
     external_id: str
     title: str
@@ -22,13 +23,16 @@ class MarketResponse(BaseModel):
     is_featured: bool
     last_synced_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}
+
+    @field_serializer("id")
+    def serialize_id(self, v: uuid.UUID) -> str:
+        return str(v)
 
 
 class SignalResponse(BaseModel):
-    id: str
-    market_id: str
+    id: uuid.UUID
+    market_id: uuid.UUID
     signal_type: str
     title: str
     body: str
@@ -39,14 +43,17 @@ class SignalResponse(BaseModel):
     volume_24h_at_signal: Optional[Decimal]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}
+
+    @field_serializer("id", "market_id")
+    def serialize_uuids(self, v: uuid.UUID) -> str:
+        return str(v)
 
 
 class AlertSubscriptionRequest(BaseModel):
     market_id: Optional[str] = None
     category: Optional[str] = None
-    signal_types: Optional[list[str]] = None
+    signal_types: Optional[List[str]] = None
     min_volume_24h: Optional[float] = None
     min_liquidity: Optional[float] = None
     min_price_move_pct: Optional[float] = None

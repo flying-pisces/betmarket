@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import String, DateTime, Enum, Numeric, Text, ForeignKey
+from sqlalchemy import String, DateTime, Enum, Numeric, Text, ForeignKey, Boolean
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from app.core.database import Base
@@ -46,6 +46,6 @@ class Signal(Base):
 
     # Lifecycle
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Numeric, default=True)  # cleared when stale
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)  # cleared when stale
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

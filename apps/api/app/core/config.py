@@ -25,9 +25,10 @@ class Settings(BaseSettings):
     STRIPE_PRICE_PRO: str = ""        # $39/mo
     STRIPE_PRICE_INSTITUTIONAL: str = ""  # $299/mo
 
-    # Kalshi API
-    KALSHI_API_KEY: str = ""
-    KALSHI_API_BASE_URL: str = "https://trading-api.kalshi.com/trade-api/v2"
+    # Kalshi API (RSA key authentication)
+    KALSHI_KEY_ID: str = ""                    # Key ID (UUID from Kalshi dashboard)
+    KALSHI_PRIVATE_KEY_PATH: str = ""          # Path to PEM file
+    KALSHI_API_BASE_URL: str = "https://api.elections.kalshi.com/trade-api/v2"
 
     # Polymarket
     POLYMARKET_CLOB_URL: str = "https://clob.polymarket.com"

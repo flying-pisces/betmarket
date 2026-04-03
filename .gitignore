@@ -38,3 +38,4 @@ alembic/versions/*.pyc
 # Secrets
 *.pem
 *.key
+kalshi_private.pem

@@ -1,4 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
+from typing import Optional
 
 
 class RegisterRequest(BaseModel):
@@ -20,7 +21,7 @@ class TokenResponse(BaseModel):
 class UserResponse(BaseModel):
     id: str
     email: str
-    full_name: str | None
+    full_name: Optional[str]
     tier: str
     is_verified: bool
     alerts_used_this_month: int

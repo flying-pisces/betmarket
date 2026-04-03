@@ -124,8 +124,7 @@ async def sync_kalshi_markets() -> int:
                     platform = normalized.pop("platform")
 
                     # Skip if no meaningful volume
-                    if float(normalized.get("volume_24h") or 0) < 100:
-                        continue
+                    # No volume filter for Kalshi — store all markets, filter at query time
 
                     stmt = select(Market).where(
                         Market.platform == MarketPlatform.KALSHI,
