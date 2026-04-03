@@ -112,27 +112,73 @@ class PolymarketClient:
             logger.error(f"Polymarket Gamma API error: {e}")
             return []
 
-    async def get_market_detail(self, condition_id: str) -> Optional[dict]:
-        """Get detailed market data including order book from CLOB API."""
+    async def get_clob_detail(self, condition_id: str) -> Optional[dict]:
+        """
+        Get real-time market data from CLOB API (no auth required).
+        Returns token IDs, current prices, spread, and market status.
+        Used to enrich Gamma API data with live order book prices.
+        """
         try:
             resp = await self.clob.get(f"/markets/{condition_id}")
             resp.raise_for_status()
             return resp.json()
         except httpx.HTTPError as e:
-            logger.error(f"Polymarket CLOB market detail error for {condition_id}: {e}")
+            logger.error(f"Polymarket CLOB detail error for {condition_id}: {e}")
             return None
 
-    async def get_market_trades(self, condition_id: str, limit: int = 50) -> list[dict]:
-        """Get recent trades for a market."""
+    async def get_price_history(self, condition_id: str, token_id: str, interval: str = "max") -> list[dict]:
+        """
+        Fetch CLOB price history for a specific token.
+        Returns list of {t: unix_timestamp, p: price} dicts.
+
+        Note: Only populated for markets with sustained CLOB activity.
+        Sports/short-lived markets typically have empty history.
+        For our platform, we build our own time series from sync cycles.
+
+        interval options: 'max', '1d', '1w', '1m'
+        """
         try:
-            resp = await self.clob.get("/trades", params={
+            resp = await self.clob.get("/prices-history", params={
                 "market": condition_id,
-                "limit": limit,
+                "token_id": token_id,
+                "interval": interval,
+                "fidelity": 100,
             })
             resp.raise_for_status()
-            return resp.json().get("data", [])
+            return resp.json().get("history", [])
         except httpx.HTTPError as e:
-            logger.error(f"Polymarket trades error for {condition_id}: {e}")
+            logger.error(f"Polymarket price history error for {condition_id}: {e}")
+            return []
+
+    async def get_midpoint(self, token_id: str) -> Optional[float]:
+        """Get current mid-price for a token. No auth required."""
+        try:
+            resp = await self.clob.get("/midpoint", params={"token_id": token_id})
+            resp.raise_for_status()
+            return float(resp.json().get("mid") or 0)
+        except httpx.HTTPError:
+            return None
+
+    async def get_events(self, limit: int = 50, min_volume: float = 100_000) -> list[dict]:
+        """
+        Fetch events (grouped market collections) from Gamma API.
+        An event is a parent concept containing multiple markets.
+        Example: '2026 FIFA World Cup' event → 64 country markets.
+        Useful for surfacing related markets together in the UI.
+        No auth required.
+        """
+        try:
+            resp = await self.gamma.get("/events", params={
+                "limit": limit,
+                "active": "true",
+                "order": "volume24hr",
+                "ascending": "false",
+            })
+            resp.raise_for_status()
+            events = resp.json()
+            return [e for e in events if float(e.get("volume24hr") or e.get("volume") or 0) >= min_volume]
+        except httpx.HTTPError as e:
+            logger.error(f"Polymarket events error: {e}")
             return []
 
     def infer_category(self, market: dict) -> MarketCategory:
